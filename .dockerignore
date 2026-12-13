@@ -1,0 +1,7 @@
+**
+!catalogue/
+!catalogue/**
+!rooms/
+!rooms/**
+!nginx/
+!nginx/default.conf

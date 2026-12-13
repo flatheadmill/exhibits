@@ -1,0 +1,30 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: exhibits
+  namespace: exhibits
+  labels:
+    app.kubernetes.io/managed-by: exhibits
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: exhibits.k8s.orb.local
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: exhibits
+                port:
+                  number: 80
+    - host: "*.exhibits.k8s.orb.local"
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: exhibits
+                port:
+                  number: 80

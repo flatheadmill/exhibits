@@ -1,0 +1,13 @@
+body {
+  margin: 0;
+  background: #faf8f1;
+  color: #262720;
+  font: 1.3rem/1.5 Charter, Georgia, serif;
+}
+main { max-width: 29em; margin: 12vh auto; padding: 0 1.5rem; }
+h1 { margin: 0; font-size: 2.7em; font-weight: normal; }
+ul { margin-top: 3rem; padding: 0; list-style: none; }
+li { border-top: 1px solid #bbb8aa; padding-block: 1.5rem; }
+time { display: block; margin-bottom: 0.75rem; color: #606053; font: 0.85rem system-ui; }
+a { color: #8b3821; font-size: 1.3em; text-underline-offset: 0.16em; }
+li p { margin-top: 0.5rem; font-size: 0.9em; }

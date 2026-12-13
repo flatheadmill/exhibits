@@ -1,0 +1,14 @@
+body {
+  margin: 0;
+  color: #f3f6ff;
+  background: #1530a4;
+  font: 1.25rem/1.5 system-ui, sans-serif;
+}
+main { padding: 10vh 8vw; }
+pre { font: clamp(0.75rem, 2vw, 1.1rem)/1.6 ui-monospace, monospace; }
+strong, h1 { color: #fff07a; }
+h1 { font-size: clamp(3rem, 10vw, 10rem); line-height: 1; letter-spacing: -0.06em; margin: 0.45em 0; }
+p { max-width: 30em; }
+a { color: inherit; text-underline-offset: 0.15em; }
+footer { margin-top: 3rem; font-size: 0.9rem; color: #ced8ff; }
+footer span { display: block; }
