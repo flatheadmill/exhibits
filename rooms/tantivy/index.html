@@ -1,0 +1,1301 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Occupied-range distance walk</title>
+<style>
+:root {
+  --bg: #fbfaf7; --fg: #1d1f23; --muted: #5d636e; --line: #d6d2c9; --panel: #ffffff;
+  --accent: #7a3fb5; --stored: #6b7280; --amber: #b86b00; --reject: #c0392b;
+  --open: #1f6fd1; --match: #15803d; --keep: #0b7f86; --code-bg: #f1efe9; --band: #7a3fb5;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #15171b; --fg: #e6e4df; --muted: #9aa1ad; --line: #363a43; --panel: #1c1f25;
+    --accent: #c79af5; --stored: #8d95a1; --amber: #f0a63a; --reject: #f07262;
+    --open: #62a8f7; --match: #4cc27d; --keep: #45c8c8; --code-bg: #22262d; --band: #c79af5;
+  }
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body {
+  margin: 0; background: var(--bg); color: var(--fg);
+  font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif;
+}
+main { max-width: 1120px; margin: 0 auto; padding: 0 20px 96px; }
+.prose { max-width: 760px; }
+header { padding: 56px 0 8px; }
+h1 { font-size: 2.1rem; line-height: 1.2; margin: 0 0 12px; letter-spacing: -0.01em; }
+h2 { font-size: 1.45rem; margin: 56px 0 10px; padding-top: 8px; border-top: 1px solid var(--line); }
+h3 { font-size: 1.08rem; margin: 28px 0 6px; }
+p { margin: 0 0 14px; }
+a { color: var(--accent); }
+.lede { font-size: 1.15rem; color: var(--muted); max-width: 760px; }
+code, pre, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.88em; }
+code { background: var(--code-bg); padding: 1px 5px; border-radius: 4px; }
+pre { background: var(--code-bg); padding: 14px 16px; border-radius: 8px; overflow-x: auto; line-height: 1.45; margin: 0 0 6px; }
+pre code { background: none; padding: 0; }
+.src { color: var(--muted); font-size: 0.85rem; margin: 0 0 18px; }
+.note {
+  border-left: 4px solid var(--amber); background: var(--panel); padding: 12px 16px;
+  border-radius: 0 8px 8px 0; margin: 18px 0; max-width: 760px;
+}
+.note strong { color: var(--amber); }
+nav.toc { font-size: 0.92rem; margin: 18px 0 0; display: flex; flex-wrap: wrap; gap: 6px 16px; }
+nav.toc a { text-decoration: none; }
+nav.toc a:hover { text-decoration: underline; }
+dl.terms { display: grid; grid-template-columns: minmax(150px, 210px) 1fr; gap: 10px 20px; max-width: 900px; margin: 14px 0; }
+dl.terms dt { font-weight: 650; }
+dl.terms dd { margin: 0; }
+@media (max-width: 640px) { dl.terms { grid-template-columns: 1fr; gap: 2px; } dl.terms dd { margin-bottom: 12px; } }
+table { border-collapse: collapse; margin: 10px 0 18px; font-size: 0.93rem; }
+th, td { text-align: left; padding: 6px 12px 6px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-weight: 650; }
+figure { margin: 18px 0 22px; }
+figcaption { color: var(--muted); font-size: 0.88rem; margin-top: 6px; max-width: 760px; }
+svg text { fill: var(--fg); font: 12px system-ui, sans-serif; }
+svg .muted { fill: var(--muted); }
+
+/* interactive */
+.lab { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin: 18px 0; }
+.lab-grid { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(280px, 1fr); gap: 18px; }
+@media (max-width: 860px) { .lab-grid { grid-template-columns: 1fr; } }
+canvas#cv { width: 100%; aspect-ratio: 1 / 1; display: block; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); }
+.controls { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin-bottom: 12px; font-size: 0.9rem; }
+.controls label { display: inline-flex; align-items: center; gap: 6px; }
+button, select {
+  font: inherit; font-size: 0.9rem; color: var(--fg); background: var(--bg);
+  border: 1px solid var(--line); border-radius: 6px; padding: 5px 11px; cursor: pointer;
+}
+button:hover, select:hover { border-color: var(--accent); }
+button.primary { background: var(--accent); color: var(--bg); border-color: var(--accent); font-weight: 600; }
+input[type=range] { accent-color: var(--accent); }
+#scrub { width: 100%; margin: 4px 0 10px; }
+.stepno { color: var(--muted); font-size: 0.85rem; }
+#narr h4 { margin: 2px 0 6px; font-size: 1rem; }
+#narr p { margin: 0 0 8px; font-size: 0.93rem; }
+.badge { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 0.78rem; font-weight: 650; color: #fff; vertical-align: 1px; }
+.badge.reject { background: var(--reject); } .badge.split { background: var(--amber); } .badge.open { background: var(--open); } .badge.start { background: var(--muted); }
+.side h5 { margin: 14px 0 4px; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+#stack { font-size: 0.82rem; margin: 0; padding: 0; list-style: none; max-height: 132px; overflow-y: auto; }
+#stack li { padding: 1px 0; }
+#counters { font-size: 0.82rem; width: 100%; margin: 0; }
+#counters td { padding: 2px 8px 2px 0; border: none; }
+#counters td:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+#compare { font-size: 0.88rem; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+.striphead { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin: 14px 0 4px; }
+#strip { display: flex; align-items: flex-end; height: 44px; gap: 1px; border-bottom: 2px solid var(--line); }
+#strip div { flex: 1 1 0; min-width: 1px; background: var(--stored); opacity: 0.45; border-radius: 1px 1px 0 0; }
+#strip div.pending { opacity: 0.9; }
+#strip div.rejected { background: var(--reject); opacity: 0.35; }
+#strip div.opened { background: var(--open); opacity: 0.9; }
+#strip div.current { background: var(--amber); opacity: 1; }
+#treewrap { overflow-x: auto; }
+#treesvg line { stroke: var(--line); stroke-width: 1.2; }
+#treesvg .n { fill: var(--panel); stroke: var(--stored); stroke-width: 1.2; }
+#treesvg .n.cand { stroke: var(--amber); stroke-width: 2.4; }
+#treesvg .n.far, #treesvg .n.edgefar { fill: var(--reject); stroke: var(--reject); }
+#treesvg .n.descend { fill: var(--line); stroke: var(--amber); stroke-width: 2.4; }
+#treesvg .n.leaf, #treesvg .n.branch { fill: var(--keep); stroke: var(--keep); }
+#treesvg text { font-size: 9px; text-anchor: middle; pointer-events: none; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 0.82rem; color: var(--muted); margin-top: 8px; }
+.legend i { display: inline-block; width: 12px; height: 12px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+.mini { display: grid; grid-template-columns: minmax(0, 1fr) minmax(220px, 300px); gap: 18px; align-items: center; }
+@media (max-width: 760px) { .mini { grid-template-columns: 1fr; } }
+.verdict { font-weight: 650; }
+.calc input[type=number] { width: 7.5em; font: inherit; padding: 3px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--fg); }
+.calc td { border: none; padding: 3px 14px 3px 0; }
+footer { color: var(--muted); font-size: 0.85rem; margin-top: 56px; border-top: 1px solid var(--line); padding-top: 14px; }
+</style>
+</head>
+<body>
+<main>
+
+<header>
+  <h1>The occupied-range Sphere distance walk</h1>
+  <p class="lede" data-label="question">How the experimental <code>DistanceWalk::Occupied</code> path finds stored geometry within a distance <em>D</em> of a query: an adaptive tree over the query boundary, compared against occupied ranges of the persisted cell table.</p>
+  <div class="note" data-label="moment"><strong>Status.</strong> This explains uncommitted source in the Greenroom working tree as read on 2026-12-11. <code>Flood</code> is still the default walk. <code>Occupied</code> is opt-in and experimental. It can reject a stored range or descend into it; it cannot yet accept one without comparing edges.</div>
+  <nav class="toc">
+    <a href="#problem">1 Problem</a>
+    <a href="#brief">2 In brief</a>
+    <a href="#terms">3 Vocabulary</a>
+    <a href="#lab">4 Step through it</a>
+    <a href="#stored">5 Persisted side</a>
+    <a href="#tree">6 Query tree</a>
+    <a href="#bound">7 The bound</a>
+    <a href="#retain">8 Who descends</a>
+    <a href="#leaf">9 At a stored cell</a>
+    <a href="#arith">10 Conservative arithmetic</a>
+    <a href="#absent">11 What it does not do</a>
+    <a href="#caveats">12 Simplifications and ambiguities</a>
+    <a href="#map">13 Source map</a>
+  </nav>
+</header>
+
+<section id="problem" class="prose">
+<h2>1. The problem</h2>
+<p>A Sphere distance query asks for every stored value whose minimum spherical distance to the query geometry is at most <em>D</em>. Most of the difficulty is in finding the candidates cheaply; the final test on an edge pair is an ordinary S2 calculation.</p>
+<p>The existing boundary search is a <strong>flood</strong>. It picks one S2 level from <em>D</em> alone, covers the query boundary with cells of that one size, and spreads outward through neighbouring cells until they are too far away. For every flood cell it asks the index which stored cells overlap it. The project record describes this as laying graph paper over a tree: the stored index is adaptive, with large cells where little is stored and small cells where detail is dense, and the graph paper ignores that shape. A small <em>D</em> makes fine graph paper along a long boundary. A large <em>D</em> makes many squares, a good share of which cover nothing.</p>
+<p>The record gives the cost for the Lower Peninsula of Michigan as a query polygon. At 200 feet a merged-index search takes about 2.6 seconds. At 100 kilometres one fresh-index search took about 42 minutes and its instrumented replay considered 125,537,177,637 edge pairs.</p>
+<p>The occupied walk turns the search around. It walks the index that already exists, visits only parts of it that hold data, and discards whole subtrees of the index that are provably too far from the query boundary.</p>
+</section>
+
+<section id="brief" class="prose">
+<h2>2. The walk in brief</h2>
+<ol>
+  <li>Clip the query geometry into its own small adaptive cell index. Keep the cells that hold boundary edges and arrange them as a tree. This is the <strong>query tree</strong>.</li>
+  <li>Take the persisted cell table of a segment, which is sorted by S2 cell id. Start with one slice of it per cube face. Each slice is an <strong>occupied range</strong>.</li>
+  <li>For a range, form the S2 cell that encloses it and ask which query-tree nodes could hold an edge within <em>D</em> of anything in that cell. The test compares two bounding caps.</li>
+  <li>If no query node survives, drop the range. Nothing under it is opened.</li>
+  <li>Otherwise split the range among the children that actually contain stored cells. Each child starts from the query nodes its parent kept.</li>
+  <li>When a range is a single persisted cell, turn the surviving query nodes into edge ids and run the exact edge-pair distance test against the edges stored in that cell.</li>
+</ol>
+<p>It is a simultaneous descent of two trees. One is implicit in the sorted cell table. The other is built from the query.</p>
+<figure>
+<svg viewBox="0 0 760 132" width="100%" role="img" aria-label="Phases of search_inner">
+  <defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="var(--muted)"/></marker></defs>
+  <g fill="none" stroke="var(--line)" stroke-width="1.5">
+    <rect x="4" y="30" width="170" height="64" rx="8" fill="var(--panel)"/>
+    <rect x="214" y="30" width="170" height="64" rx="8" fill="var(--panel)"/>
+    <rect x="424" y="8" width="330" height="50" rx="8" fill="var(--panel)"/>
+    <rect x="424" y="72" width="330" height="54" rx="8" fill="var(--panel)" stroke="var(--accent)" stroke-width="2.2"/>
+  </g>
+  <g stroke="var(--muted)" stroke-width="1.5" marker-end="url(#ah)" fill="none">
+    <path d="M174,62 H210"/><path d="M384,62 C404,62 404,33 420,33"/><path d="M384,62 C404,62 404,99 420,99"/>
+  </g>
+  <text x="18" y="54" font-weight="650">1 Containment</text>
+  <text x="18" y="72" class="muted">stored polygon around a</text>
+  <text x="18" y="86" class="muted">query component</text>
+  <text x="228" y="54" font-weight="650">2 Covering descent</text>
+  <text x="228" y="72" class="muted">stored values in or on</text>
+  <text x="228" y="86" class="muted">the query's own cells</text>
+  <text x="438" y="28" font-weight="650">3a Flood (default)</text>
+  <text x="438" y="46" class="muted">uniform cells spreading out from the boundary</text>
+  <text x="438" y="92" font-weight="650">3b Occupied (experimental, this page)</text>
+  <text x="438" y="110" class="muted">occupied ranges against the query tree</text>
+</svg>
+<figcaption>The three phases of <code>search_inner</code>. Phases 1 and 2 run for both walks. The selector chooses 3a or 3b, never both. <span class="mono">distance.rs:326-571</span></figcaption>
+</figure>
+</section>
+
+<section id="terms">
+<h2>3. Vocabulary</h2>
+<p class="prose">Several ordinary words carry more than one meaning in this code. These are the senses used on this page and in the source.</p>
+<dl class="terms">
+  <dt>cell</dt>
+  <dd>Four things. An <strong>S2 cell</strong> is a square patch of one cube face at a level from 0 (a whole face) to 30. A <strong>persisted cell</strong> or <strong>stored cell</strong> is one entry of the index directory: an S2 cell id plus the shapes clipped into it. A <strong>range cell</strong> is the S2 cell that encloses a range of persisted cells; it is computed, not stored. A <strong>flood cell</strong> is one square of the old uniform grid.</dd>
+  <dt>padded cell</dt>
+  <dd>A cell's rectangle grown by <code>CELL_PADDING</code>, a few units of floating-point error. Clipping lists an edge in every cell whose padded rectangle it touches, so rounding cannot leave an edge unlisted at a cell border. Every radius on this page covers the padded cell.</dd>
+  <dt>occupied</dt>
+  <dd>Holding data. The cell table contains only cells that have something clipped into them, so any slice of the table is occupied by construction. The query tree is likewise built only from query cells that hold edges.</dd>
+  <dt>range</dt>
+  <dd>Two things. In the walk, a half-open interval of <em>positions</em> <code>[start, end)</code> in the sorted cell table. In S2, the interval of <em>cell ids</em> <code>[range_min, range_max]</code> covered by one cell and its descendants. The first is found from the second by binary search.</dd>
+  <dt>leaf</dt>
+  <dd>Three things. An <strong>S2 leaf</strong> is a level-30 cell. A <strong>stored leaf</strong> is a range of exactly one persisted cell (<code>end - start == 1</code>), at whatever level that cell has. A <strong>query leaf</strong> is a query-tree node that holds edge ids. The counter <code>occupied_leaf_levels</code> records the levels of stored leaves; <code>leaf_levels</code> on the tree records the levels of query leaves.</dd>
+  <dt>boundary</dt>
+  <dd>The query's points and edges, as opposed to its interior. For a polygon it is every shell and hole ring. A point query has a boundary of one degenerate edge. Separately, <code>DistanceBoundary</code> is the name of the old flood's data structure.</dd>
+  <dt>edge</dt>
+  <dd>A great-circle segment between consecutive vertices. The query numbers its edges with one flat <strong>edge id</strong> across all members. A lone point becomes one edge whose ends coincide.</dd>
+  <dt>member, value, document</dt>
+  <dd>A <strong>member</strong> is one point, line or polygon inside a geometry set. A <strong>value</strong> is one stored geometry of a field. A <strong>document</strong> may hold several values. Matching one value matches its document; failing one does not rule the document out.</dd>
+  <dt>distance, <em>D</em></dt>
+  <dd>An angle on the unit sphere, held as an <code>S1ChordAngle</code>: the squared length of the straight chord between two points, <code>4·sin²(θ/2)</code>. The <strong>discovery distance</strong> is <em>D</em> widened slightly so that candidate search never loses a pair the final comparison would accept.</dd>
+  <dt>radius</dt>
+  <dd>On this page, the angular radius of a cap that encloses a padded cell, measured from that cell's own centre. It is not the radius of the Earth; the index works on a unit sphere.</dd>
+  <dt>rim</dt>
+  <dd>The part of the search where a cell-level bound can neither rule a range out nor rule it in. It is a state of knowledge, not a stored object.</dd>
+  <dt>bulk admission</dt>
+  <dd>Accepting every document of a range without comparing edges, when the whole range is provably within <em>D</em>. Designed, not implemented.</dd>
+  <dt>retain</dt>
+  <dd>To keep a query-tree node as a candidate for a stored range. <code>QueryTree::retain</code> returns the nodes that survive.</dd>
+  <dt>containment</dt>
+  <dd>One geometry lying inside another with no boundaries near each other. Boundary distance cannot see it, so it is handled by phases 1 and 2. Unrelated to <code>cell.contains(child)</code>, which is plain S2 cell nesting, and to <code>contains_center</code>, a per-cell flag recording whether a polygon covers the cell's centre.</dd>
+</dl>
+</section>
+
+<section id="lab">
+<h2>4. Step through it</h2>
+<p class="prose">This is a flat sketch of one cube face. Distances are Euclidean, caps are circles, and the cell table is ordered by a Z-curve. The control flow, the pruning rule and the counters follow the source. Section 12 lists every simplification.</p>
+
+<div class="lab">
+  <div class="controls">
+    <button id="bReset" title="Back to the start">Reset</button>
+    <button id="bBack" title="Previous step">Back</button>
+    <button id="bStep" class="primary" title="Next step">Step</button>
+    <button id="bPlay">Play</button>
+    <label>Query <select id="preset"><option value="polygon">polygon</option><option value="line">line</option><option value="point">point</option></select></label>
+    <label>D <input type="range" id="dRange" min="0.01" max="0.30" step="0.005" value="0.06"><span id="dVal" class="mono"></span></label>
+    <button id="bSeed" title="Generate different stored data">New stored data</button>
+    <label><input type="checkbox" id="tCaps" checked> caps</label>
+    <label><input type="checkbox" id="tFlood"> uniform flood grid</label>
+  </div>
+  <input type="range" id="scrub" min="0" max="1" step="1" value="0" aria-label="Step">
+  <div class="lab-grid">
+    <div>
+      <canvas id="cv" width="700" height="700"></canvas>
+      <div class="legend">
+        <span><i style="background:var(--accent)"></i>query boundary and D band</span>
+        <span><i style="background:var(--stored)"></i>stored geometry</span>
+        <span><i style="background:var(--amber)"></i>current stored range cell</span>
+        <span><i style="background:var(--keep)"></i>query nodes kept</span>
+        <span><i style="background:var(--reject)"></i>rejected</span>
+        <span><i style="background:var(--open)"></i>stored cells opened</span>
+        <span><i style="background:var(--match)"></i>matched values</span>
+      </div>
+    </div>
+    <div class="side">
+      <div class="stepno" id="stepno"></div>
+      <div id="narr"></div>
+      <h5>Pending stack, top first</h5>
+      <ul id="stack" class="mono"></ul>
+      <h5>Counters</h5>
+      <table id="counters" class="mono"></table>
+      <div id="compare"></div>
+    </div>
+  </div>
+  <div class="striphead">Persisted cell table, in id order. Taller bars are coarser cells.</div>
+  <div id="strip"></div>
+  <div class="striphead">Query tree. Circles are branches labelled with their level. Squares are leaves labelled with their edge count.</div>
+  <div id="treewrap"><svg id="treesvg" height="10"></svg></div>
+</div>
+
+<div class="prose">
+<h3>What to look for</h3>
+<ul>
+  <li><strong>Large red squares early.</strong> A single comparison at a coarse level discards a whole region of the table. Watch the table strip: a long run of bars turns red in one step.</li>
+  <li><strong>The amber outline never lands on empty ground.</strong> Ranges are slices of the table, so the walk has no notion of an empty cell to visit. Empty children of a split are counted and dropped.</li>
+  <li><strong>The kept query nodes shrink as the stored range shrinks.</strong> A child range inherits its parent's survivors and tests only those.</li>
+  <li><strong>Raise D.</strong> Fewer ranges are rejected and more stored cells are opened. With bulk admission absent, a large D costs edge comparisons that the finished design would skip.</li>
+  <li><strong>Turn on the uniform flood grid.</strong> It shows the cells the old walk would lay down at its single level, and how many of its lookups find nothing.</li>
+</ul>
+</div>
+</section>
+
+<section id="stored" class="prose">
+<h2>5. The persisted side: occupied ranges</h2>
+<p>An S2 cell id is a 64-bit position along a space-filling curve. Its useful property here is nesting: a cell and all of its descendants occupy one contiguous interval of ids, from <code>range_min()</code> to <code>range_max()</code>. The index directory stores its cells sorted by id, and the cells are disjoint. So "every stored cell under S2 cell X" is always a contiguous slice of the directory, found with two binary searches. That is <code>range_for_cell</code>.</p>
+<p>The walk never materialises a tree for the stored side. A node of the implicit tree is just a pair of positions.</p>
+<h3>From a range to a cell</h3>
+<p>A slice of positions needs a shape before it can be compared with anything. The walk uses the smallest S2 cell that contains the first and last stored cell of the slice, their common ancestor. A slice of one position uses the stored cell itself.</p>
+<pre><code>fn range_cell(reader: &amp;CellIndexReader&lt;'_&gt;, start: u32, end: u32) -&gt; S2CellId {
+    let first = reader.cell_id_at(start);
+    if end - start == 1 {
+        return first;
+    }
+    let level = first.common_ancestor_level(reader.cell_id_at(end - 1));
+    assert!(level &gt;= 0);
+    first.parent(level as i32)
+}</code></pre>
+<p class="src">distance.rs:120-128</p>
+<p>Cells on different cube faces have no common ancestor, which is why the walk starts with six ranges, one per face.</p>
+<h3>Splitting a range</h3>
+<p>Because the range cell is the <em>smallest</em> enclosing cell, the first and last stored cells fall in different children of it. Splitting therefore always makes progress, and long chains of single-child levels are skipped in one move. The four children are looked up inside the parent's bounds only.</p>
+<pre><code>let mut cursor = start;
+for pos in 0..4 {
+    let (child_start, child_end) =
+        reader.range_for_cell(cell.child(pos), start, end);
+    assert_eq!(child_start, cursor);
+    if child_start &lt; child_end {
+        assert!(child_end - child_start &lt; end - start);
+        let child_cell = range_cell(reader, child_start, child_end);
+        assert!(cell.contains(child_cell));
+        pending.push((child_start, child_end, child_cell, retained.clone()));
+    }
+    cursor = child_end;
+}
+assert_eq!(cursor, end);</code></pre>
+<p class="src">distance.rs:646-664, counters omitted</p>
+<p>The assertions state the precondition: the directory is sorted and its cells do not nest, so the four child slices tile the parent slice exactly. A directory that broke this would stop the search with a panic; it would not silently skip cells. A child with no stored cells is never pushed. Each pushed child carries a copy of the query nodes that survived its parent.</p>
+<p>The pending collection is a plain stack, so the walk is depth-first. The six face ranges each begin with <em>every</em> root of the query tree, including roots on other faces, because an edge just across a face border can be the nearest one.</p>
+</section>
+
+<section id="tree" class="prose">
+<h2>6. The query side: the adaptive query tree</h2>
+<p>Preparing any Sphere distance query already clips the query geometry into a small in-memory cell index, the same kind of structure as the persisted one. Its cells are fine where the boundary is detailed and coarse where it is not. Interior cells of a polygon hold no edges.</p>
+<p><code>QueryTree::build</code> takes that list of cells with the query edge ids found in each, drops the cells with no edges, and builds a tree per face:</p>
+<ul>
+  <li>A node covers a run of consecutive query cells. Its S2 cell is the common ancestor of the first and last cell in the run, the same rule the stored side uses.</li>
+  <li>A run of one cell becomes a <strong>leaf</strong> holding that cell's sorted, de-duplicated edge ids.</li>
+  <li>A longer run is divided among the four children of its cell. Children with no query cells get no node.</li>
+  <li>Every node records the centre of its S2 cell and a radius enclosing its padded cell.</li>
+</ul>
+<pre><code>enum Contents {
+    Edges(Vec&lt;u32&gt;),
+    Children(Vec&lt;usize&gt;),
+}
+
+struct Node {
+    center: [f64; 3],
+    radius: S1ChordAngle,
+    contents: Contents,
+}</code></pre>
+<p class="src">distance_tree.rs:9-18. Construction is distance_tree.rs:31-94.</p>
+<p>"Adaptive" means two things. The leaves sit at whatever levels the clipper chose, so a long straight stretch of boundary is a few coarse leaves and a crinkled stretch is many fine ones. And the tree is path-compressed: a parent's children can be several levels below it, because each node is placed at the common ancestor of what it holds. The tree diagram in the sketch shows this as branch labels that jump by more than one level.</p>
+<p>The tree depends only on the query geometry. It does not depend on <em>D</em> and it is built once, then reused for every segment. The flood, by contrast, re-divides the boundary to a level derived from <em>D</em>.</p>
+<p>The tree holds boundary only. A stored value sitting deep inside a query polygon is near no query edge. Phases 1 and 2 find those; the walk skips anything already settled.</p>
+</section>
+
+<section id="bound">
+<h2>7. The comparison: one inequality on two caps</h2>
+<div class="prose">
+<p>Each side reduces a cell to a <strong>cap</strong>: a centre point and an angular radius large enough to enclose the padded cell. Suppose a stored edge listed in stored cell <em>S</em> and a query edge listed in query node <em>Q</em> come within <em>D</em> of each other. Take the closest pair of points. The stored point lies in <em>S</em>'s cap and the query point lies in <em>Q</em>'s cap, so by the triangle inequality the two centres are no farther apart than <em>D</em> plus both radii. Turn that around and it is the pruning rule:</p>
+</div>
+<figure>
+<svg viewBox="0 -14 760 264" width="100%" style="max-width:760px" role="img" aria-label="Two caps and the distance between their centres">
+  <circle cx="190" cy="125" r="96" fill="none" stroke="var(--amber)" stroke-width="1.8" stroke-dasharray="6 4"/>
+  <rect x="122" y="57" width="136" height="136" fill="none" stroke="var(--amber)" stroke-width="2.2"/>
+  <circle cx="570" cy="125" r="62" fill="none" stroke="var(--keep)" stroke-width="1.8" stroke-dasharray="6 4"/>
+  <rect x="526" y="81" width="88" height="88" fill="none" stroke="var(--keep)" stroke-width="2.2"/>
+  <path d="M232,86 L250,150" stroke="var(--stored)" stroke-width="2.4" fill="none"/>
+  <path d="M532,92 L560,160 L604,150" stroke="var(--accent)" stroke-width="2.6" fill="none"/>
+  <line x1="190" y1="125" x2="570" y2="125" stroke="var(--muted)" stroke-width="1" stroke-dasharray="2 4"/>
+  <line x1="246" y1="136" x2="540" y2="112" stroke="var(--fg)" stroke-width="1.6"/>
+  <circle cx="190" cy="125" r="3.5" fill="var(--amber)"/><circle cx="570" cy="125" r="3.5" fill="var(--keep)"/>
+  <circle cx="246" cy="136" r="3" fill="var(--fg)"/><circle cx="540" cy="112" r="3" fill="var(--fg)"/>
+  <text x="176" y="146">c<tspan baseline-shift="sub" font-size="9">S</tspan></text>
+  <text x="576" y="146">c<tspan baseline-shift="sub" font-size="9">Q</tspan></text>
+  <text x="380" y="112" text-anchor="middle">closest pair, at most D apart</text>
+  <text x="190" y="14" text-anchor="middle" fill="var(--amber)">stored cell S, radius r<tspan baseline-shift="sub" font-size="9">S</tspan></text>
+  <text x="570" y="48" text-anchor="middle" fill="var(--keep)">query node Q, radius r<tspan baseline-shift="sub" font-size="9">Q</tspan></text>
+  <text x="380" y="236" text-anchor="middle" font-weight="650">distance(c<tspan baseline-shift="sub" font-size="9">S</tspan>, c<tspan baseline-shift="sub" font-size="9">Q</tspan>) &gt; D + r<tspan baseline-shift="sub" font-size="9">S</tspan> + r<tspan baseline-shift="sub" font-size="9">Q</tspan>  means no such pair can exist: discard Q for S</text>
+</svg>
+<figcaption>The node test. It is a comparison of one squared coordinate distance against a precomputed threshold. <span class="mono">distance_tree.rs:117-127</span></figcaption>
+</figure>
+<div class="prose">
+<p>A query <em>leaf</em> that passes the cap test gets a sharper one. Its actual edges are measured against the stored cell's centre, and the leaf is kept only if some edge comes within <em>D</em> + <em>r</em><sub>S</sub>. The leaf's own radius no longer matters, because the real edge has replaced the cap.</p>
+<p>Nothing here decides a match. These tests only remove query edges that cannot matter for a stored cell. Anything that survives goes to the exact edge-pair calculation.</p>
+
+<h3>Three zones, two of them implemented</h3>
+<p>The design classifies a stored range by its distance <em>d</em> from the query boundary and its radius <em>s</em>. Move the slider to carry the stored cell through the zones.</p>
+</div>
+<div class="lab mini">
+  <svg id="zone" viewBox="0 0 560 190" width="100%" role="img" aria-label="Reject, rim and accept zones">
+    <rect x="0" y="0" width="560" height="190" fill="none"/>
+    <rect x="40" y="10" width="150" height="170" fill="var(--band)" opacity="0.13"/>
+    <line x1="40" y1="10" x2="40" y2="180" stroke="var(--accent)" stroke-width="3"/>
+    <line x1="190" y1="10" x2="190" y2="180" stroke="var(--accent)" stroke-width="1" stroke-dasharray="4 4"/>
+    <text x="46" y="24" fill="var(--accent)">query edge</text>
+    <text x="196" y="24" class="muted">D</text>
+    <circle id="zc" cx="300" cy="100" r="38" fill="none" stroke-width="2.4" stroke="var(--amber)"/>
+    <circle id="zp" cx="300" cy="100" r="3.5" fill="var(--amber)"/>
+    <line id="zl" x1="40" y1="100" x2="300" y2="100" stroke="var(--muted)" stroke-width="1" stroke-dasharray="2 4"/>
+    <text id="zt" x="170" y="94" text-anchor="middle" class="muted">d</text>
+  </svg>
+  <div>
+    <input type="range" id="zr" min="0" max="440" value="260" style="width:100%" aria-label="Distance of the stored cell from the query edge">
+    <p class="verdict" id="zv"></p>
+    <p id="ze" style="font-size:0.92rem"></p>
+  </div>
+</div>
+<div class="prose">
+<pre><code>d &gt; D + s    reject the complete stored range          implemented
+d + s &lt;= D   accept the complete stored range          designed, absent
+otherwise    rim: refine the range or compare edges    implemented</code></pre>
+<p class="src">068_sphere_distance.md, Query Preparation</p>
+<p>In the current code a range that the design would accept is treated like rim: it is split down to persisted cells and its edges are compared. The answer is the same. The work is larger.</p>
+</div>
+</section>
+
+<section id="retain" class="prose">
+<h2>8. Who descends: <code>QueryTree::retain</code></h2>
+<p>For one stored range, <code>retain</code> walks the candidate query nodes it was handed and returns the survivors. The whole routine is short.</p>
+<pre><code>while let Some(index) = pending.pop() {
+    let node = &amp;self.nodes[index];
+    let center_distance: f64 = /* squared distance between the two centres */;
+    if center_distance &gt; search_threshold(distance, radius, node.radius) {
+        continue;                                   // too far: discard the node
+    }
+    match &amp;node.contents {
+        Contents::Edges(edges) =&gt; {
+            let possible = edges.iter().any(|&amp;edge| {
+                let (a, b) = get_edge(edge);
+                !edge_is_farther(&amp;center, &amp;a, &amp;b, edge_threshold)
+            });
+            if possible {
+                retained.push(index);               // a leaf with an edge in reach
+            }
+        }
+        Contents::Children(children) =&gt; {
+            if stored_leaf || node.radius &gt; radius {
+                pending.extend(children.iter().rev().copied());   // open the query node
+            } else {
+                retained.push(index);               // keep the branch whole for now
+            }
+        }
+    }
+}</code></pre>
+<p class="src">distance_tree.rs:112-151, counters omitted. <code>radius</code> is the stored cell's; <code>edge_threshold</code> is D plus that radius.</p>
+<p>The interesting line is <code>stored_leaf || node.radius &gt; radius</code>. It decides which of the two trees descends next.</p>
+<table>
+  <tr><th>Situation</th><th>Action</th><th>Reason</th></tr>
+  <tr><td>Query branch is larger than the stored range cell</td><td>Open the query branch now</td><td>Its cap is the looser of the two. Splitting it tightens the bound most.</td></tr>
+  <tr><td>Query branch is no larger than the stored range cell</td><td>Keep it whole</td><td>The stored range will be split next, and its children can test this branch again more sharply.</td></tr>
+  <tr><td>Stored range is one persisted cell</td><td>Always open query branches, down to leaves</td><td>There is no stored subdivision left, and the edge test needs edge ids.</td></tr>
+</table>
+<p>So the walk alternates: whichever side has the bigger cell is refined. Both trees stay roughly matched in scale as the descent proceeds, which keeps the caps comparable and the bound tight.</p>
+<p>Inheritance is sound because padded cells nest. A node discarded for a parent range was too far from everything in the parent's cap. Every stored cell in a child range lies inside the parent's padded cell, so the node is too far from the child as well. A unit test checks that padded bounds fit inside every ancestor's (<span class="mono">distance_bounds.rs:106-125</span>).</p>
+</section>
+
+<section id="leaf" class="prose">
+<h2>9. At a persisted cell</h2>
+<p>When a range is one persisted cell and some query leaves survive, <code>edge_ids</code> merges their edge lists into one sorted list without duplicates, and the walk calls <code>visit_cell</code>, the same routine the covering phase and the flood use.</p>
+<p>For each shape clipped into the stored cell, <code>visit_cell</code>:</p>
+<ol>
+  <li>skips it if this value is already settled, if a filter excludes its document, or if its document already matched;</li>
+  <li>once per value, tests whether the value's first vertex is inside the query, using the complete query index and not the reduced edge list;</li>
+  <li>otherwise compares each stored edge listed in this cell with each surviving query edge, using <code>update_edge_pair_min_distance</code>, and stops at the first pair with <code>distance &lt;= max_distance</code>.</li>
+</ol>
+<p>The comparison is against the original <em>D</em>. The widened discovery distance is used only to find candidates. A value that fails here stays eligible: another stored cell may list different edges of it.</p>
+<p class="src">visit_cell is distance.rs:675-774; the pair loop is 733-760.</p>
+<h3>Containment under the occupied walk</h3>
+<p>Phase 1 looks up the stored cell that holds the first vertex of each query member and asks which stored polygons listed there contain that vertex. Under Flood this uses the clipped fragment's parity inside that one cell. Under Occupied it calls <code>located.contains_point</code> on the complete stored rings. The record states the intent: the occupied control does not trust a clipped cell fragment to describe the whole polygon. <span class="mono">distance.rs:397-415</span></p>
+</section>
+
+<section id="arith">
+<h2>10. Conservative arithmetic</h2>
+<div class="prose">
+<p>"Conservative" has one direction here. Rounding may keep extra work. It must never discard an edge pair the final comparison would accept. Four small functions in <code>distance_bounds.rs</code> carry that.</p>
+<h3>Angles are stored as squared chords, and squared chords do not add</h3>
+<p>An <code>S1ChordAngle</code> stores <code>4·sin²(θ/2)</code>. Comparing two of them is a comparison of two floats, which is why the node test is cheap. Adding them is not ordinary addition: the sum of two angles has a cross term. Adding the squared numbers underestimates the total and would prune pairs that are in range. The source test uses 2,000 m and two radii of 100 m on an Earth-sized sphere. Try other values.</p>
+</div>
+<div class="lab calc">
+  <table>
+    <tr><td>D</td><td><input type="number" id="cD" value="2000" min="1" step="100"> m</td></tr>
+    <tr><td>each radius</td><td><input type="number" id="cR" value="100" min="0" step="10"> m</td></tr>
+  </table>
+  <table id="cOut" class="mono"></table>
+</div>
+<div class="prose">
+<p><code>add_upper</code> does the correct angular addition and then rounds up by the documented relative error of that addition. <code>search_threshold</code> chains it: <em>D</em> + first radius + second radius, widened once more for the error of measuring a distance between two computed points, and returned as a squared chord for the comparison.</p>
+<pre><code>pub(super) fn search_threshold(
+    distance: S1ChordAngle,
+    first_radius: S1ChordAngle,
+    second_radius: S1ChordAngle,
+) -&gt; f64 {
+    let sum = add_upper(add_upper(distance, first_radius), second_radius);
+    let threshold = expand(sum, sum.get_s2point_constructor_max_error());
+    if threshold == S1ChordAngle::straight() {
+        // Squared coordinate distances can round above four.
+        return f64::INFINITY;
+    }
+    threshold.length2()
+}</code></pre>
+<p class="src">distance_bounds.rs:31-45</p>
+<table>
+  <tr><th>Function</th><th>What it guarantees</th></tr>
+  <tr><td><code>discovery_distance(D)</code></td><td><em>D</em> plus the largest error the edge-distance primitive can make for any distance up to <em>D</em>. The final test compares a <em>computed</em> distance with <em>D</em>, and a computed distance can come out slightly low. Searching with the widened value ensures every pair that would pass reaches that test.</td></tr>
+  <tr><td><code>cell_radius(id)</code></td><td>An upper bound on the distance from the cell's own centre to any point of its padded cell. It takes the largest distance to the four padded corners, each rounded up. Cells are convex and smaller than a hemisphere, so the corners suffice.</td></tr>
+  <tr><td><code>search_threshold(D, r1, r2)</code></td><td>An upper bound on <em>D</em> + <em>r1</em> + <em>r2</em> as a squared chord. At a half circle it returns infinity, so nothing is pruned.</td></tr>
+  <tr><td><code>edge_is_farther(p, a, b, t)</code></td><td>True only if the edge is beyond <em>t</em> even after subtracting the primitive's error from the computed distance and stepping down one more float.</td></tr>
+</table>
+<p>The sketch above uses exact-looking Euclidean numbers and none of this widening. On the sphere, the widening is the difference between an index that is fast and one that occasionally loses a match at a threshold.</p>
+</div>
+</section>
+
+<section id="absent" class="prose">
+<h2>11. What the implementation does not do</h2>
+<table>
+  <tr><th>Design item</th><th>Current source</th></tr>
+  <tr><td>Accept a complete range when <code>d + s &lt;= D</code> (bulk admission)</td><td>Absent. A range is rejected or descended. Acceptance needs properties of the cell listings that rejection does not, and those are evidenced only for selected stored members.</td></tr>
+  <tr><td>Read <code>.docids</code> to enumerate an accepted range</td><td>Absent. It follows from the previous row.</td></tr>
+  <tr><td>At a rim cell, descend the query tree once per stored edge</td><td>The tree is pruned once per stored cell, from the cell's centre. Every stored edge in the cell is then paired with the same surviving query edges.</td></tr>
+  <tr><td>Process rejections and acceptances before deferred rim cells</td><td>One depth-first stack. Nothing is deferred.</td></tr>
+  <tr><td>Promote Occupied and remove the uniform flood</td><td>Not done. <code>Distance::new</code> and <code>any_within</code> select Flood. Only <code>new_with_walk</code> can select Occupied.</td></tr>
+</table>
+<p>The record presents the first two as deliberate limits of the experiment. The current walk is the pruning half of the design.</p>
+</section>
+
+<section id="caveats" class="prose" data-label="omissions">
+<h2>12. Simplifications and source ambiguities</h2>
+<h3>Where the sketch departs from the engine</h3>
+<ul>
+  <li><strong>Flat, one face.</strong> The sketch is a unit square with Euclidean distance. The engine works on six cube faces projected onto a sphere, with chord angles and the widening of section 10.</li>
+  <li><strong>Curve order.</strong> The sketch orders cells along a Z-curve. S2 uses a Hilbert curve. Both give a cell and its descendants one contiguous interval, which is the only property the walk uses.</li>
+  <li><strong>Depth.</strong> Seven levels, 0 to 6, where S2 has 31.</li>
+  <li><strong>Edge budgets.</strong> The sketch splits a stored cell above 4 edges and a query cell above 2, so both trees are visible. The engine's default budget is 10, and its clipper has a further rule about short edges.</li>
+  <li><strong>Padding.</strong> The sketch pads cells by 10<sup>-9</sup> of the square. It plays the role of <code>CELL_PADDING</code>.</li>
+  <li><strong>Earlier phases.</strong> Stored values inside a query polygon are shown as already settled before the walk. The engine's phases 1 and 2 are not animated, and the engine's covering phase also settles some values near the boundary that the sketch leaves to the walk.</li>
+  <li><strong>Stored data.</strong> Lines and points only. Real stored polygons also produce edge-free interior cells, which appear in the table and supply no edge pairs.</li>
+  <li><strong>Flood overlay.</strong> It follows the old walk's rules in outline: one level whose cells are at least D/2 wide, seeds on the boundary, eight-neighbour spreading under the same cap bound. It is an illustration of scale, not a replay of <code>flood_fill</code>.</li>
+  <li><strong>No filters, deletions or multi-value documents.</strong></li>
+</ul>
+<h3>Where the sources differ or a name misleads</h3>
+<ul>
+  <li><strong>Specification versus code.</strong> The Specification part of the record describes the full three-way classifier, per-stored-edge query descent and deferred rim processing. The code implements the subset in section 11. The dated correspondence at the top of the record agrees with the code; the Specification is the target design.</li>
+  <li><strong>"A coarser stored cell containing the requested child."</strong> The Specification allows for it. In the code a multi-cell range of a sorted, non-nesting directory cannot contain one, and the split asserts exact tiling instead of handling the case.</li>
+  <li><strong><code>boundary_rejected_ranges</code></strong> counts every popped range with no surviving query node, including ranges of a single persisted cell.</li>
+  <li><strong><code>query_nodes_rejected</code></strong> counts two different rejections: a node whose cap is too far, and a leaf whose cap passed but whose edges are all out of reach.</li>
+  <li><strong>Leaf retention is all or nothing.</strong> If any edge of a query leaf is within reach, every edge of that leaf goes to the pair loop. <code>query_edge_bounds</code> stops counting at the first edge that passes.</li>
+  <li><strong><code>edge_ids</code> panics on a branch node.</strong> It cannot be reached with one: a stored leaf forces <code>retain</code> to open every branch first.</li>
+  <li><strong><code>CovererOptions</code></strong> is accepted by both constructors and unused.</li>
+  <li><strong>Evidence.</strong> This page explains the mechanism and makes no claim about speed or correctness evidence. The record of 2026-12-11 carries that, including that no full Lower Peninsula run of the occupied walk existed at the time of writing.</li>
+</ul>
+</section>
+
+<section id="map" class="prose">
+<h2>13. Source map</h2>
+<p>Paths are under <code>greenroom/spatial/</code>. Line numbers are for the uncommitted working tree on 2026-12-11.</p>
+<table>
+  <tr><th>What</th><th>Where</th></tr>
+  <tr><td>Walk selector <code>DistanceWalk</code></td><td class="mono">distance.rs:79-83</td></tr>
+  <tr><td><code>range_cell</code></td><td class="mono">distance.rs:120-128</td></tr>
+  <tr><td>Constructors; seeds for either walk</td><td class="mono">distance.rs:148-242</td></tr>
+  <tr><td><code>search_inner</code>: containment, covering, walk dispatch</td><td class="mono">distance.rs:326-571</td></tr>
+  <tr><td><code>occupied_walk</code></td><td class="mono">distance.rs:573-670</td></tr>
+  <tr><td><code>visit_cell</code></td><td class="mono">distance.rs:675-774</td></tr>
+  <tr><td><code>flood_fill</code>, for contrast</td><td class="mono">distance.rs:776-878</td></tr>
+  <tr><td><code>QueryTree::build</code>, <code>build_range</code></td><td class="mono">distance_tree.rs:31-94</td></tr>
+  <tr><td><code>QueryTree::retain</code></td><td class="mono">distance_tree.rs:98-153</td></tr>
+  <tr><td><code>QueryTree::edge_ids</code></td><td class="mono">distance_tree.rs:155-165</td></tr>
+  <tr><td>Bounds: <code>discovery_distance</code>, <code>edge_is_farther</code>, <code>search_threshold</code>, <code>cell_radius</code>, <code>add_upper</code></td><td class="mono">distance_bounds.rs:9-95</td></tr>
+  <tr><td><code>range_for_cell</code></td><td class="mono">cell_index_reader.rs:200</td></tr>
+  <tr><td>Flood level from D</td><td class="mono">distance_boundary.rs:28</td></tr>
+  <tr><td>Design, terms, evidence</td><td class="mono">athenaeum/projects/tantivy/068_sphere_distance.md</td></tr>
+</table>
+</section>
+
+<footer>Explainer for the Tantivy spatial work, Level 068. One self-contained file; no network requests. Not part of the Greenroom, Riffle or Athenaeum repositories.</footer>
+</main>
+
+<script id="sim">
+// Pure simulation: no DOM. A flat, one-face analogue of the occupied walk.
+const Sim = (() => {
+  'use strict';
+  const MAX = 6;            // deepest sketch level (64 x 64 cells)
+  const PAD = 1e-9;         // the sketch's CELL_PADDING
+  const STORED_BUDGET = 4;  // edges per stored cell before it splits
+  const QUERY_BUDGET = 2;   // edges per query cell before it splits
+
+  function rng(seed) {
+    return function () {
+      seed = (seed + 0x6D2B79F5) | 0;
+      let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  // ---- cells on a Z-curve --------------------------------------------------
+  function morton(i, j) {
+    let z = 0;
+    for (let b = 0; b < MAX; b++) {
+      z += ((i >> b) & 1) * 4 ** b + ((j >> b) & 1) * 2 * 4 ** b;
+    }
+    return z;
+  }
+  function cell(level, i, j) {
+    const size = 1 / (1 << level);
+    const span = 4 ** (MAX - level);
+    const zmin = morton(i, j) * span;
+    return {
+      level, i, j, size, x0: i * size, y0: j * size,
+      cx: (i + 0.5) * size, cy: (j + 0.5) * size,
+      r: (size / 2 + PAD) * Math.SQRT2,   // encloses the padded cell
+      zmin, zmax: zmin + span - 1,
+    };
+  }
+  const child = (c, pos) => cell(c.level + 1, 2 * c.i + (pos & 1), 2 * c.j + (pos >> 1));
+  const contains = (a, b) => a.zmin <= b.zmin && b.zmax <= a.zmax;
+  function commonAncestor(a, b) {
+    for (let level = Math.min(a.level, b.level); level >= 0; level--) {
+      const ai = a.i >> (a.level - level), aj = a.j >> (a.level - level);
+      if (ai === b.i >> (b.level - level) && aj === b.j >> (b.level - level)) {
+        return cell(level, ai, aj);
+      }
+    }
+    throw new Error('no common ancestor');
+  }
+
+  // ---- plane geometry ------------------------------------------------------
+  function pointSeg(px, py, a, b) {
+    const dx = b[0] - a[0], dy = b[1] - a[1];
+    const l2 = dx * dx + dy * dy;
+    let t = l2 ? ((px - a[0]) * dx + (py - a[1]) * dy) / l2 : 0;
+    t = Math.max(0, Math.min(1, t));
+    return Math.hypot(px - (a[0] + t * dx), py - (a[1] + t * dy));
+  }
+  const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  function segsCross(a, b, c, d) {
+    const d1 = cross(c, d, a), d2 = cross(c, d, b), d3 = cross(a, b, c), d4 = cross(a, b, d);
+    return ((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0));
+  }
+  function segSeg(a, b, c, d) {
+    if (segsCross(a, b, c, d)) return 0;
+    return Math.min(
+      pointSeg(a[0], a[1], c, d), pointSeg(b[0], b[1], c, d),
+      pointSeg(c[0], c[1], a, b), pointSeg(d[0], d[1], a, b));
+  }
+  function segInBox(a, b, x0, y0, x1, y1) {
+    let t0 = 0, t1 = 1;
+    const dx = b[0] - a[0], dy = b[1] - a[1];
+    const p = [-dx, dx, -dy, dy];
+    const q = [a[0] - x0, x1 - a[0], a[1] - y0, y1 - a[1]];
+    for (let k = 0; k < 4; k++) {
+      if (p[k] === 0) {
+        if (q[k] < 0) return false;
+      } else {
+        const t = q[k] / p[k];
+        if (p[k] < 0) { if (t > t1) return false; if (t > t0) t0 = t; }
+        else { if (t < t0) return false; if (t < t1) t1 = t; }
+      }
+    }
+    return true;
+  }
+  function inside(ring, p) {
+    let within = false;
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+      const a = ring[i], b = ring[j];
+      if ((a[1] > p[1]) !== (b[1] > p[1]) &&
+          p[0] < ((b[0] - a[0]) * (p[1] - a[1])) / (b[1] - a[1]) + a[0]) within = !within;
+    }
+    return within;
+  }
+
+  // ---- adaptive cell index (the clipper, in outline) ----------------------
+  // Returns [{cell, edges}] in curve order: only cells that hold an edge.
+  function buildIndex(edges, budget) {
+    const out = [];
+    (function build(c, list) {
+      const lo = -PAD, hi = c.size + PAD;
+      const here = list.filter(e => segInBox(edges[e].a, edges[e].b, c.x0 + lo, c.y0 + lo, c.x0 + hi, c.y0 + hi));
+      if (!here.length) return;
+      if (here.length <= budget || c.level === MAX) { out.push({ cell: c, edges: here }); return; }
+      for (let pos = 0; pos < 4; pos++) build(child(c, pos), here);
+    })(cell(0, 0, 0), edges.map((_, k) => k));
+    return out;
+  }
+
+  // ---- stored data ---------------------------------------------------------
+  function makeWorld(seed) {
+    const R = rng(seed);
+    const clamp = v => Math.min(0.97, Math.max(0.03, v));
+    const gauss = () => (R() + R() + R() + R() - 2) / 2;
+    const geoms = [];
+    const add = (kind, pts) => geoms.push({ id: geoms.length, kind, pts });
+    for (let t = 0; t < 5; t++) {
+      const cx = 0.1 + 0.8 * R(), cy = 0.1 + 0.8 * R();
+      const n = 9 + Math.floor(R() * 8);
+      for (let k = 0; k < n; k++) {
+        const mx = cx + gauss() * 0.11, my = cy + gauss() * 0.11;
+        const ang = R() * Math.PI, len = 0.012 + R() * 0.03;
+        add('line', [
+          [clamp(mx - Math.cos(ang) * len), clamp(my - Math.sin(ang) * len)],
+          [clamp(mx + Math.cos(ang) * len), clamp(my + Math.sin(ang) * len)]]);
+      }
+    }
+    for (let k = 0; k < 22; k++) add('point', [[0.03 + 0.94 * R(), 0.03 + 0.94 * R()]]);
+    let y = 0.15 + 0.7 * R();
+    const road = [];
+    for (let k = 0; k <= 7; k++) { road.push([0.04 + (0.92 * k) / 7, clamp(y)]); y += gauss() * 0.16; }
+    add('line', road);
+    let x = 0.15 + 0.7 * R();
+    const river = [];
+    for (let k = 0; k <= 6; k++) { river.push([clamp(x), 0.04 + (0.92 * k) / 6]); x += gauss() * 0.16; }
+    add('line', river);
+
+    const edges = [];
+    for (const g of geoms) {
+      if (g.pts.length === 1) edges.push({ g: g.id, a: g.pts[0], b: g.pts[0] });
+      for (let k = 0; k + 1 < g.pts.length; k++) edges.push({ g: g.id, a: g.pts[k], b: g.pts[k + 1] });
+    }
+    return { geoms, edges, index: buildIndex(edges, STORED_BUDGET) };
+  }
+
+  // ---- query and its tree --------------------------------------------------
+  const PRESETS = {
+    polygon: { closed: true, pts: [[0.30, 0.38], [0.42, 0.33], [0.52, 0.40], [0.56, 0.52], [0.50, 0.60],
+      [0.54, 0.70], [0.44, 0.76], [0.34, 0.72], [0.26, 0.62], [0.30, 0.52], [0.24, 0.46]] },
+    line: { closed: false, pts: [[0.12, 0.80], [0.30, 0.66], [0.48, 0.70], [0.62, 0.52], [0.84, 0.44]] },
+    point: { closed: false, pts: [[0.62, 0.36]] },
+  };
+  function makeQuery(name) {
+    const { closed, pts } = PRESETS[name];
+    const edges = [];
+    if (pts.length === 1) edges.push({ a: pts[0], b: pts[0] });   // a point is one degenerate edge
+    for (let k = 0; k + 1 < pts.length; k++) edges.push({ a: pts[k], b: pts[k + 1] });
+    if (closed) edges.push({ a: pts[pts.length - 1], b: pts[0] });
+    const cells = buildIndex(edges, QUERY_BUDGET);
+    return { name, closed, pts, edges, cells, tree: buildTree(cells) };
+  }
+  // QueryTree::build and build_range.
+  function buildTree(cells) {
+    const nodes = [];
+    function buildRange(start, end, parent) {
+      const anc = commonAncestor(cells[start].cell, cells[end - 1].cell);
+      const index = nodes.length;
+      nodes.push({ cell: anc, cx: anc.cx, cy: anc.cy, r: anc.r, edges: null, children: [], parent });
+      if (end - start === 1) {
+        nodes[index].edges = [...new Set(cells[start].edges)].sort((a, b) => a - b);
+      } else {
+        let cursor = start;
+        for (let pos = 0; pos < 4; pos++) {
+          const ch = child(anc, pos);
+          let next = cursor;
+          while (next < end && contains(ch, cells[next].cell)) next++;
+          if (cursor < next) nodes[index].children.push(buildRange(cursor, next, index));
+          cursor = next;
+        }
+        if (cursor !== end) throw new Error('query cells do not tile');
+      }
+      return index;
+    }
+    const roots = cells.length ? [buildRange(0, cells.length, -1)] : [];
+    return { nodes, roots };
+  }
+
+  // ---- the stored side: range_for_cell and range_cell ----------------------
+  function rangeFor(index, target, lo, hi) {
+    let a = lo, b = hi;
+    while (a < b) { const m = (a + b) >> 1; if (index[m].cell.zmax < target.zmin) a = m + 1; else b = m; }
+    const start = a;
+    b = hi;
+    while (a < b) { const m = (a + b) >> 1; if (index[m].cell.zmin <= target.zmax) a = m + 1; else b = m; }
+    return [start, a];
+  }
+  function rangeCell(index, start, end) {
+    return end - start === 1 ? index[start].cell : commonAncestor(index[start].cell, index[end - 1].cell);
+  }
+
+  // ---- QueryTree::retain ---------------------------------------------------
+  function retain(query, sc, storedLeaf, candidates, D, stats) {
+    const { nodes } = query.tree;
+    const reach = D + sc.r;
+    const pending = candidates.slice();
+    const kept = [], tests = [];
+    while (pending.length) {
+      const n = pending.pop();
+      const node = nodes[n];
+      stats.query_nodes++;
+      if (Math.hypot(sc.cx - node.cx, sc.cy - node.cy) > D + sc.r + node.r) {
+        stats.query_nodes_rejected++;
+        tests.push({ n, out: 'far' });
+        continue;
+      }
+      if (node.edges) {
+        let possible = false;
+        for (const e of node.edges) {
+          stats.query_edge_bounds++;
+          if (pointSeg(sc.cx, sc.cy, query.edges[e].a, query.edges[e].b) <= reach) { possible = true; break; }
+        }
+        if (possible) { kept.push(n); tests.push({ n, out: 'leaf' }); }
+        else { stats.query_nodes_rejected++; tests.push({ n, out: 'edgefar' }); }
+      } else if (storedLeaf || node.r > sc.r) {
+        for (let k = node.children.length - 1; k >= 0; k--) pending.push(node.children[k]);
+        tests.push({ n, out: 'descend' });
+      } else {
+        kept.push(n);
+        tests.push({ n, out: 'branch' });
+      }
+    }
+    return { kept, tests };
+  }
+
+  // Values the earlier phases settle: first vertex inside a closed query.
+  function presettled(world, query) {
+    const set = new Set();
+    if (query.closed) for (const g of world.geoms) if (inside(query.pts, g.pts[0])) set.add(g.id);
+    return set;
+  }
+
+  // ---- occupied_walk -------------------------------------------------------
+  function walk(world, query, D) {
+    const index = world.index;
+    const stats = {
+      queue_pops: 0, range_lookups: 0, empty_lookups: 0, range_splits: 0, boundary_rejected_ranges: 0,
+      query_nodes: 0, query_nodes_rejected: 0, query_edge_bounds: 0, stored_cells_opened: 0,
+      clipped_shape_refs: 0, seen_skips: 0, edge_pairs: 0, documents_added: 0, queue_high_water: 0,
+    };
+    const settled = presettled(world, query);
+    const seen = new Set(settled);
+    const steps = [];
+    const pending = [];
+    stats.range_lookups++;
+    const [s0, e0] = rangeFor(index, cell(0, 0, 0), 0, index.length);
+    if (s0 < e0 && query.tree.roots.length) {
+      pending.push({ start: s0, end: e0, cell: rangeCell(index, s0, e0), nodes: query.tree.roots.slice() });
+    }
+    stats.queue_high_water = pending.length;
+    const first = { ...stats };
+    while (pending.length) {
+      const item = pending.pop();
+      stats.queue_pops++;
+      const leaf = item.end - item.start === 1;
+      const { kept, tests } = retain(query, item.cell, leaf, item.nodes, D, stats);
+      const step = { start: item.start, end: item.end, cell: item.cell, leaf, inherited: item.nodes, tests, kept };
+      if (!kept.length) {
+        stats.boundary_rejected_ranges++;
+        step.decision = 'reject';
+      } else if (leaf) {
+        step.decision = 'open';
+        const ids = new Set();
+        for (const n of kept) for (const e of query.tree.nodes[n].edges) ids.add(e);
+        step.queryEdges = [...ids].sort((a, b) => a - b);
+        stats.stored_cells_opened++;
+        const shapes = new Map();
+        for (const e of index[item.start].edges) {
+          const g = world.edges[e].g;
+          if (!shapes.has(g)) shapes.set(g, []);
+          shapes.get(g).push(e);
+        }
+        step.shapes = shapes.size; step.pairs = 0; step.skips = 0; step.matches = [];
+        for (const [g, list] of shapes) {
+          stats.clipped_shape_refs++;
+          if (seen.has(g)) { stats.seen_skips++; step.skips++; continue; }
+          let found = false;
+          pairs: for (const e of list) {
+            for (const q of step.queryEdges) {
+              stats.edge_pairs++; step.pairs++;
+              if (segSeg(world.edges[e].a, world.edges[e].b, query.edges[q].a, query.edges[q].b) <= D) {
+                found = true; break pairs;
+              }
+            }
+          }
+          if (found) { seen.add(g); step.matches.push(g); stats.documents_added++; }
+        }
+      } else {
+        step.decision = 'split';
+        stats.range_splits++;
+        step.children = []; step.empty = 0;
+        let cursor = item.start;
+        for (let pos = 0; pos < 4; pos++) {
+          stats.range_lookups++;
+          const [cs, ce] = rangeFor(index, child(item.cell, pos), item.start, item.end);
+          if (cs !== cursor) throw new Error('child ranges do not tile');
+          if (cs < ce) {
+            const cc = rangeCell(index, cs, ce);
+            step.children.push({ start: cs, end: ce, cell: cc });
+            pending.push({ start: cs, end: ce, cell: cc, nodes: kept.slice() });
+          } else { stats.empty_lookups++; step.empty++; }
+          cursor = ce;
+        }
+        if (cursor !== item.end) throw new Error('child ranges do not tile');
+        stats.queue_high_water = Math.max(stats.queue_high_water, pending.length);
+      }
+      step.stack = pending.map(p => ({ start: p.start, end: p.end, level: p.cell.level, nodes: p.nodes.length }));
+      step.stats = { ...stats };
+      steps.push(step);
+    }
+    const matched = new Set(seen);
+    return { steps, settled, matched, first, firstStack: s0 < e0 ? [{ start: s0, end: e0, level: rangeCell(index, s0, e0).level, nodes: query.tree.roots.length }] : [] };
+  }
+
+  // ---- all-pairs reference -------------------------------------------------
+  function brute(world, query, D) {
+    const out = presettled(world, query);
+    for (const e of world.edges) {
+      if (out.has(e.g)) continue;
+      for (const q of query.edges) {
+        if (segSeg(e.a, e.b, q.a, q.b) <= D) { out.add(e.g); break; }
+      }
+    }
+    return out;
+  }
+
+  // ---- the uniform flood, in outline --------------------------------------
+  function flood(world, query, D) {
+    const level = Math.max(0, Math.min(MAX, Math.floor(Math.log2(2 / D))));
+    const n = 1 << level;
+    const r = cell(level, 0, 0).r;
+    const seeds = [];
+    const state = new Map();   // key -> true if the flood pops this cell
+    for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
+      const c = cell(level, i, j);
+      if (query.edges.some(e => segInBox(e.a, e.b, c.x0 - PAD, c.y0 - PAD, c.x0 + c.size + PAD, c.y0 + c.size + PAD))) {
+        seeds.push(c); state.set(i + j * n, true);
+      }
+    }
+    const queue = seeds.slice();
+    while (queue.length) {
+      const c = queue.pop();
+      for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) {
+        const i = c.i + di, j = c.j + dj;
+        if ((di === 0 && dj === 0) || i < 0 || j < 0 || i >= n || j >= n) continue;
+        const key = i + j * n;
+        if (state.has(key)) continue;
+        const nb = cell(level, i, j);
+        let nearest = Infinity;
+        for (const s of seeds) nearest = Math.min(nearest, Math.hypot(nb.cx - s.cx, nb.cy - s.cy));
+        const ok = nearest <= D + 2 * r;
+        state.set(key, ok);
+        if (ok) queue.push(nb);
+      }
+    }
+    const cells = [];
+    let empty = 0, overlaps = 0;
+    for (const [key, ok] of state) {
+      if (!ok) continue;
+      const c = cell(level, key % n, Math.floor(key / n));
+      const [s, e] = rangeFor(world.index, c, 0, world.index.length);
+      if (s === e) empty++;
+      overlaps += e - s;
+      cells.push({ cell: c, empty: s === e });
+    }
+    return { level, cells, empty, overlaps };
+  }
+
+  return { MAX, makeWorld, makeQuery, walk, brute, flood, cell };
+})();
+if (typeof module !== 'undefined') module.exports = Sim;
+</script>
+
+<script>
+(() => {
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  const state = { seed: 68, preset: 'polygon', D: 0.06, k: 0, caps: true, flood: false, timer: null };
+  let world, query, run, floodInfo, agrees, treePos;
+
+  function rebuild(newWorld) {
+    if (newWorld || !world) world = Sim.makeWorld(state.seed);
+    query = Sim.makeQuery(state.preset);
+    run = Sim.walk(world, query, state.D);
+    floodInfo = Sim.flood(world, query, state.D);
+    const ref = Sim.brute(world, query, state.D);
+    agrees = ref.size === run.matched.size && [...ref].every(g => run.matched.has(g));
+    state.k = 0;
+    $('scrub').max = run.steps.length;
+    $('dVal').textContent = state.D.toFixed(3);
+    buildStrip();
+    buildTreeSvg();
+    render();
+  }
+
+  // ---- table strip ---------------------------------------------------------
+  function buildStrip() {
+    const strip = $('strip');
+    strip.textContent = '';
+    for (const entry of world.index) {
+      const bar = document.createElement('div');
+      bar.style.height = (8 + (Sim.MAX - entry.cell.level) * 6) + 'px';
+      bar.title = 'level ' + entry.cell.level + ', ' + entry.edges.length + ' edge references';
+      strip.appendChild(bar);
+    }
+  }
+
+  // ---- query tree diagram --------------------------------------------------
+  function buildTreeSvg() {
+    const svg = $('treesvg');
+    const { nodes, roots } = query.tree;
+    treePos = new Array(nodes.length);
+    let leafX = 0, depthMax = 0;
+    (function place(n, depth) {
+      depthMax = Math.max(depthMax, depth);
+      const node = nodes[n];
+      if (node.edges) { treePos[n] = { x: 16 + leafX++ * 24, y: depth }; return; }
+      node.children.forEach(c => place(c, depth + 1));
+      const xs = node.children.map(c => treePos[c].x);
+      treePos[n] = { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: depth };
+    })(roots[0], 0);
+    const width = Math.max(320, 32 + (leafX - 1) * 24), height = 30 + depthMax * 40 + 14;
+    svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
+    svg.setAttribute('width', width);
+    svg.setAttribute('height', height);
+    const Y = d => 16 + d * 40;
+    let html = '';
+    nodes.forEach((node, n) => {
+      for (const c of node.children) {
+        html += `<line x1="${treePos[n].x}" y1="${Y(treePos[n].y)}" x2="${treePos[c].x}" y2="${Y(treePos[c].y)}"/>`;
+      }
+    });
+    nodes.forEach((node, n) => {
+      const x = treePos[n].x, y = Y(treePos[n].y);
+      html += node.edges
+        ? `<rect class="n" data-n="${n}" x="${x - 8}" y="${y - 8}" width="16" height="16" rx="2"/><text x="${x}" y="${y + 3}">${node.edges.length}</text>`
+        : `<circle class="n" data-n="${n}" cx="${x}" cy="${y}" r="9"/><text x="${x}" y="${y + 3}">${node.cell.level}</text>`;
+    });
+    svg.innerHTML = html;
+  }
+
+  // ---- drawing -------------------------------------------------------------
+  function render() {
+    const steps = run.steps;
+    const cur = state.k > 0 ? steps[state.k - 1] : null;
+    draw(cur);
+    renderSide(cur);
+    renderStrip(cur);
+    renderTree(cur);
+    $('scrub').value = state.k;
+  }
+
+  function draw(cur) {
+    const cv = $('cv');
+    const W = cv.clientWidth || 700;
+    const dpr = window.devicePixelRatio || 1;
+    if (cv.width !== Math.round(W * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(W * dpr); }
+    const ctx = cv.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, W, W);
+    const C = { line: css('--line'), stored: css('--stored'), accent: css('--accent'), amber: css('--amber'),
+      reject: css('--reject'), open: css('--open'), match: css('--match'), keep: css('--keep'), muted: css('--muted') };
+    const X = v => v * W;
+    const rect = c => [X(c.x0), X(c.y0), X(c.size), X(c.size)];
+    const pathOf = (g, pts, closed) => {
+      g.beginPath();
+      pts.forEach((p, k) => (k ? g.lineTo(X(p[0]), X(p[1])) : g.moveTo(X(p[0]), X(p[1]))));
+      if (closed) g.closePath();
+    };
+    const circle = (x, y, r) => { ctx.beginPath(); ctx.arc(X(x), X(y), X(r), 0, 2 * Math.PI); ctx.stroke(); };
+
+    // flood grid
+    if (state.flood) {
+      for (const f of floodInfo.cells) {
+        ctx.fillStyle = f.empty ? C.reject : C.stored;
+        ctx.globalAlpha = f.empty ? 0.16 : 0.10;
+        ctx.fillRect(...rect(f.cell));
+        ctx.globalAlpha = 0.5;
+        ctx.strokeStyle = f.empty ? C.reject : C.stored;
+        ctx.lineWidth = 0.7;
+        ctx.strokeRect(...rect(f.cell));
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    // D band: everything within D of the query, drawn opaque off-screen then blended once
+    const off = document.createElement('canvas');
+    off.width = cv.width; off.height = cv.height;
+    const g = off.getContext('2d');
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.fillStyle = g.strokeStyle = C.accent;
+    g.lineJoin = g.lineCap = 'round';
+    g.lineWidth = X(2 * state.D);
+    if (query.pts.length === 1) {
+      g.beginPath(); g.arc(X(query.pts[0][0]), X(query.pts[0][1]), X(state.D), 0, 2 * Math.PI); g.fill();
+    } else {
+      pathOf(g, query.pts, query.closed);
+      if (query.closed) g.fill();
+      g.stroke();
+    }
+    ctx.globalAlpha = 0.13;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(off, 0, 0);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.globalAlpha = 1;
+
+    // cumulative outcome of earlier steps
+    const matched = new Set(run.settled);
+    for (let k = 0; k < state.k; k++) {
+      const s = run.steps[k];
+      if (s.decision === 'reject') { ctx.fillStyle = C.reject; ctx.globalAlpha = 0.11; ctx.fillRect(...rect(s.cell)); }
+      if (s.decision === 'open') { ctx.fillStyle = C.open; ctx.globalAlpha = 0.2; ctx.fillRect(...rect(s.cell)); s.matches.forEach(m => matched.add(m)); }
+    }
+    ctx.globalAlpha = 1;
+
+    // persisted cells
+    ctx.strokeStyle = C.line; ctx.lineWidth = 1;
+    for (const entry of world.index) ctx.strokeRect(...rect(entry.cell));
+
+    // stored geometry
+    for (const geom of world.geoms) {
+      const hit = matched.has(geom.id);
+      ctx.strokeStyle = ctx.fillStyle = hit ? C.match : C.stored;
+      ctx.lineWidth = hit ? 2.4 : 1.4;
+      if (geom.kind === 'point') {
+        ctx.beginPath(); ctx.arc(X(geom.pts[0][0]), X(geom.pts[0][1]), hit ? 3.4 : 2.4, 0, 2 * Math.PI); ctx.fill();
+      } else { pathOf(ctx, geom.pts, false); ctx.stroke(); }
+    }
+
+    // query boundary
+    ctx.strokeStyle = ctx.fillStyle = C.accent; ctx.lineWidth = 2.6; ctx.lineJoin = 'round';
+    if (query.pts.length === 1) {
+      ctx.beginPath(); ctx.arc(X(query.pts[0][0]), X(query.pts[0][1]), 4.5, 0, 2 * Math.PI); ctx.fill();
+    } else { pathOf(ctx, query.pts, query.closed); ctx.stroke(); }
+
+    if (!cur) return;
+
+    // query nodes tested in this step
+    const nodes = query.tree.nodes;
+    for (const t of cur.tests) {
+      const node = nodes[t.n];
+      const kept = t.out === 'leaf' || t.out === 'branch';
+      ctx.setLineDash(t.out === 'far' ? [5, 4] : t.out === 'edgefar' ? [2, 3] : t.out === 'descend' ? [7, 4] : []);
+      ctx.strokeStyle = kept ? C.keep : t.out === 'descend' ? C.muted : C.reject;
+      ctx.lineWidth = kept ? 2.4 : 1.3;
+      ctx.strokeRect(...rect(node.cell));
+      if (kept && state.caps) { ctx.lineWidth = 1; ctx.setLineDash([4, 4]); circle(node.cx, node.cy, node.r); }
+    }
+    ctx.setLineDash([]);
+
+    // children pushed by a split
+    if (cur.decision === 'split') {
+      ctx.strokeStyle = C.amber; ctx.lineWidth = 1.3; ctx.setLineDash([3, 3]);
+      for (const c of cur.children) ctx.strokeRect(...rect(c.cell));
+      ctx.setLineDash([]);
+    }
+
+    // an opened cell: its stored edges and the surviving query edges
+    if (cur.decision === 'open') {
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = C.keep; ctx.lineWidth = 5; ctx.globalAlpha = 0.75;
+      for (const q of cur.queryEdges) {
+        const e = query.edges[q];
+        ctx.beginPath(); ctx.moveTo(X(e.a[0]), X(e.a[1])); ctx.lineTo(X(e.b[0]) + 0.01, X(e.b[1])); ctx.stroke();
+      }
+      ctx.strokeStyle = C.open; ctx.lineWidth = 4;
+      for (const k of world.index[cur.start].edges) {
+        const e = world.edges[k];
+        ctx.beginPath(); ctx.moveTo(X(e.a[0]), X(e.a[1])); ctx.lineTo(X(e.b[0]) + 0.01, X(e.b[1])); ctx.stroke();
+      }
+      ctx.globalAlpha = 1; ctx.lineCap = 'butt';
+    }
+
+    // the stored range cell, its cap, and its reach D + r
+    ctx.strokeStyle = cur.decision === 'reject' ? C.reject : C.amber;
+    ctx.lineWidth = 3;
+    ctx.strokeRect(...rect(cur.cell));
+    if (state.caps) {
+      ctx.strokeStyle = C.amber; ctx.lineWidth = 1.4;
+      ctx.setLineDash([6, 4]); circle(cur.cell.cx, cur.cell.cy, cur.cell.r);
+      ctx.setLineDash([2, 4]); circle(cur.cell.cx, cur.cell.cy, cur.cell.r + state.D);
+      ctx.setLineDash([]);
+    }
+  }
+
+  function renderStrip(cur) {
+    const bars = $('strip').children;
+    const cls = new Array(bars.length).fill('');
+    const mark = (s, e, name) => { for (let p = s; p < e; p++) cls[p] = name; };
+    const stack = cur ? cur.stack : run.firstStack;
+    for (const p of stack) mark(p.start, p.end, 'pending');
+    for (let k = 0; k < state.k; k++) {
+      const s = run.steps[k];
+      if (s.decision === 'reject') mark(s.start, s.end, 'rejected');
+      if (s.decision === 'open') mark(s.start, s.end, 'opened');
+    }
+    if (cur && cur.decision !== 'reject') mark(cur.start, cur.end, 'current');
+    if (cur && cur.decision === 'reject') mark(cur.start, cur.end, 'rejected');
+    for (let p = 0; p < bars.length; p++) bars[p].className = cls[p];
+  }
+
+  function renderTree(cur) {
+    const marks = new Map();
+    if (cur) {
+      for (const n of cur.inherited) marks.set(n, 'cand');
+      for (const t of cur.tests) marks.set(t.n, t.out);
+    }
+    for (const el of $('treesvg').querySelectorAll('.n')) {
+      el.setAttribute('class', 'n ' + (marks.get(+el.dataset.n) || ''));
+    }
+  }
+
+  function renderSide(cur) {
+    const total = run.steps.length;
+    $('stepno').textContent = 'Step ' + state.k + ' of ' + total;
+    const narr = $('narr');
+    const plural = (n, word) => n + ' ' + word + (n === 1 ? '' : 's');
+    if (!cur) {
+      narr.innerHTML = `<h4><span class="badge start">start</span> One occupied range for the face</h4>
+        <p>The table holds ${plural(world.index.length, 'persisted cell')}. The walk begins with all of them as one range, paired with the root of the query tree (${plural(query.tree.nodes.length, 'node')}, ${plural(query.edges.length, 'query edge')}).</p>
+        <p>${run.settled.size ? plural(run.settled.size, 'stored value') + ' inside the polygon ' + (run.settled.size === 1 ? 'is' : 'are') + ' already settled by the earlier phases and shown in green.' : 'Nothing is settled before the walk for this query.'}</p>`;
+    } else {
+      const count = name => cur.tests.filter(t => t.out === name).length;
+      const far = count('far'), edgefar = count('edgefar'), descend = count('descend'), kept = cur.kept.length;
+      const what = cur.leaf ? 'one persisted cell at level ' + cur.cell.level
+        : (cur.end - cur.start) + ' persisted cells, range cell at level ' + cur.cell.level;
+      let html = `<h4><span class="badge ${cur.decision}">${cur.decision}</span> Positions [${cur.start}, ${cur.end}): ${what}</h4>`;
+      html += `<p>Inherited ${plural(cur.inherited.length, 'query node')}. Tested ${cur.tests.length}: ${far} too far by cap, ${edgefar} ${edgefar === 1 ? 'leaf' : 'leaves'} with no edge in reach, ${descend} opened, ${kept} kept.</p>`;
+      if (cur.decision === 'reject') {
+        html += `<p>No query node survives. ${cur.leaf ? 'This cell is' : 'All ' + (cur.end - cur.start) + ' cells are'} skipped without being opened.</p>`;
+      } else if (cur.decision === 'split') {
+        html += `<p>Split among ${plural(cur.children.length, 'occupied child')}${cur.empty ? '; ' + plural(cur.empty, 'empty child') + ' never queued' : ''}. Each child inherits the ${plural(kept, 'kept node')}.</p>`;
+      } else {
+        html += `<p>Cell opened. ${plural(cur.shapes, 'stored shape')} against ${plural(cur.queryEdges.length, 'surviving query edge')}: ${plural(cur.pairs, 'edge pair')} tested, ${plural(cur.matches.length, 'new match')}${cur.skips ? ', ' + cur.skips + ' skipped as already settled' : ''}.</p>`;
+      }
+      if (state.k === total) html += `<p><strong>Walk complete.</strong></p>`;
+      narr.innerHTML = html;
+    }
+    const stack = cur ? cur.stack : run.firstStack;
+    $('stack').innerHTML = stack.length
+      ? stack.slice().reverse().map(p => `<li>[${p.start}, ${p.end}) level ${p.level}, ${p.nodes} node${p.nodes === 1 ? '' : 's'}</li>`).join('')
+      : '<li>empty</li>';
+    const st = cur ? cur.stats : run.first;
+    const rows = ['queue_pops', 'range_splits', 'boundary_rejected_ranges', 'empty_lookups', 'stored_cells_opened',
+      'query_nodes', 'query_nodes_rejected', 'query_edge_bounds', 'edge_pairs', 'seen_skips', 'documents_added'];
+    $('counters').innerHTML = rows.map(r => `<tr><td>${r}</td><td>${st[r]}</td></tr>`).join('');
+    const last = total ? run.steps[total - 1].stats : run.first;
+    $('compare').innerHTML =
+      `<strong>Whole walk:</strong> ${last.queue_pops} ranges popped, ${last.stored_cells_opened} of ${world.index.length} stored cells opened, ${last.edge_pairs} edge pairs, ${run.matched.size} values matched. ` +
+      `All-pairs check: <strong style="color:var(${agrees ? '--match' : '--reject'})">${agrees ? 'same set' : 'DIFFERENT'}</strong>.<br>` +
+      `<strong>Uniform flood at level ${floodInfo.level}:</strong> ${floodInfo.cells.length} flood cells, ${floodInfo.empty} empty lookups, ${floodInfo.overlaps} stored-cell visits.`;
+  }
+
+  // ---- controls ------------------------------------------------------------
+  function go(k) { state.k = Math.max(0, Math.min(run.steps.length, k)); render(); }
+  function stop() { if (state.timer) { clearInterval(state.timer); state.timer = null; $('bPlay').textContent = 'Play'; } }
+  $('bReset').onclick = () => { stop(); go(0); };
+  $('bBack').onclick = () => { stop(); go(state.k - 1); };
+  $('bStep').onclick = () => { stop(); go(state.k + 1); };
+  $('bPlay').onclick = () => {
+    if (state.timer) return stop();
+    if (state.k >= run.steps.length) go(0);
+    $('bPlay').textContent = 'Pause';
+    state.timer = setInterval(() => { if (state.k >= run.steps.length) stop(); else go(state.k + 1); }, 420);
+  };
+  $('scrub').oninput = e => { stop(); go(+e.target.value); };
+  $('preset').onchange = e => { stop(); state.preset = e.target.value; rebuild(false); };
+  $('dRange').oninput = e => { stop(); state.D = +e.target.value; rebuild(false); };
+  $('bSeed').onclick = () => { stop(); state.seed = (state.seed * 31 + 7) % 100003; rebuild(true); };
+  $('tCaps').onchange = e => { state.caps = e.target.checked; render(); };
+  $('tFlood').onchange = e => { state.flood = e.target.checked; render(); };
+  window.addEventListener('resize', () => render());
+  window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => render());
+  document.addEventListener('keydown', e => {
+    if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+    if (e.key === 'ArrowRight') { stop(); go(state.k + 1); }
+    if (e.key === 'ArrowLeft') { stop(); go(state.k - 1); }
+  });
+
+  // ---- three zones ---------------------------------------------------------
+  function zones() {
+    const d = +$('zr').value, D = 150, s = 38, x = 40 + d;
+    $('zc').setAttribute('cx', x); $('zp').setAttribute('cx', x);
+    $('zl').setAttribute('x2', x); $('zt').setAttribute('x', 40 + d / 2);
+    let colour, verdict, text;
+    if (d > D + s) {
+      colour = '--reject'; verdict = 'd > D + s: reject';
+      text = 'No point of the cell can be within D of the edge. The range and everything under it is skipped. Implemented.';
+    } else if (d + s <= D) {
+      colour = '--match'; verdict = 'd + s <= D: accept (not implemented)';
+      text = 'Every point of the cell is within D. The design would admit all its documents without edge work. The current code treats this as rim and descends.';
+    } else {
+      colour = '--amber'; verdict = 'otherwise: rim';
+      text = 'The cell straddles the distance. The range is split, or if it is one persisted cell its edges are compared exactly. Implemented.';
+    }
+    $('zc').setAttribute('stroke', 'var(' + colour + ')');
+    $('zp').setAttribute('fill', 'var(' + colour + ')');
+    $('zv').textContent = verdict; $('zv').style.color = 'var(' + colour + ')';
+    $('ze').textContent = text;
+  }
+  $('zr').oninput = zones;
+
+  // ---- squared chords do not add ------------------------------------------
+  function chords() {
+    const R = 6371000, D = Math.max(0, +$('cD').value || 0), r = Math.max(0, +$('cR').value || 0);
+    const len2 = m => 4 * Math.sin(m / R / 2) ** 2;
+    const metres = l2 => 2 * Math.asin(Math.min(1, Math.sqrt(l2) / 2)) * R;
+    const naive = len2(D) + 2 * len2(r), right = len2(D + 2 * r);
+    const fmt = v => v.toExponential(6), m = v => v.toLocaleString('en-US', { maximumFractionDigits: 1 }) + ' m';
+    $('cOut').innerHTML =
+      `<tr><td>len2(D) + 2·len2(r)</td><td>${fmt(naive)}</td><td>reaches ${m(metres(naive))}</td></tr>` +
+      `<tr><td>len2(D + r + r)</td><td>${fmt(right)}</td><td>reaches ${m(metres(right))}</td></tr>` +
+      `<tr><td colspan="3" style="font-family:system-ui,sans-serif;padding-top:8px">Adding the squared numbers would cut the search ${m(metres(right) - metres(naive))} short and drop pairs in that gap.</td></tr>`;
+  }
+  $('cD').oninput = chords; $('cR').oninput = chords;
+
+  // Optional deep link: ?query=line&D=0.1&step=30&flood=1
+  const params = new URLSearchParams(location.search);
+  if (['polygon', 'line', 'point'].includes(params.get('query'))) state.preset = params.get('query');
+  const wanted = parseFloat(params.get('D'));
+  if (wanted >= 0.01 && wanted <= 0.3) state.D = wanted;
+  state.flood = params.get('flood') === '1';
+  $('preset').value = state.preset; $('dRange').value = state.D; $('tFlood').checked = state.flood;
+
+  rebuild(true);
+  if (params.has('step')) go(parseInt(params.get('step'), 10) || 0);
+  zones();
+  chords();
+})();
+</script>
+</body>
+</html>
